@@ -201,3 +201,32 @@ never upload them anywhere, never commit them to GitHub.** The project's
 - If the responsible officer changes: change the Google password, the GitHub
   password, and mint a fresh `GH_TOKEN`. Nothing else moves — ownership is
   the department account, which is the whole point.
+
+## 10. Suspending and resuming the service
+
+The district suspended the service on 2027-01-02. The backend build from that
+date is **halted by default**: every request except `ping` is refused with
+`SERVICE_HALTED`, and all seven time-driven jobs (`summaryTick`, `nightlyJob`,
+`reaperJob`, `monthPrep`, `backupNow`, `sendDailyAttendanceEmail`,
+`featureDaily`) return without doing anything. Nothing was deleted: users,
+sessions, attendance rows, photographs and the installed triggers are
+untouched. The app and the console show a "Service suspended" screen.
+
+- **Resume:** Apps Script editor -> run `serviceResume` (Maintenance.gs). It
+  sets the script property `SERVICE_STATE=LIVE` and writes an Audit row. No
+  deploy and no app update: phones lift the screen at their next open, nobody
+  has to sign in again, and anything a phone had queued is sent then.
+- **Suspend again:** run `serviceHalt`.
+- **Change the sentence users see:** script property `SERVICE_HALT_MSG`.
+- **Check from a terminal:** `curl -sL "<exec url>?action=ping"` answers
+  `"halted":true` or `"halted":false`.
+- **While suspended** the photo reaper does not run, so photographs are kept
+  past the 45-day retention period, and no nightly backup is taken. Both run
+  again once the service is resumed.
+- **Days with no marks.** The all-time report and the daily email skip days
+  on which under 10% of the roll marked, so suspended days are not counted
+  there. Check the monthly views before acting on any absence dated inside
+  the suspension.
+- Deploying a backend build while `SERVICE_STATE` is unset halts the service.
+  To make running the default again, set `SERVICE_HALTED_DEFAULT = false` in
+  `backend/Util.gs`.

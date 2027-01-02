@@ -157,6 +157,7 @@ function featurePost_(auth, req) {
  * the day it reports on has closed and before the field is out.
  */
 function featureDaily() {
+  if (serviceHalted_()) return 'service halted: nothing run'; // district halt: see serviceHalted_ in Util.gs
   const out = [];
   let loaded;
   try { loaded = featureLoad_(); } catch (err) { return 'features could not be loaded: ' + err; }

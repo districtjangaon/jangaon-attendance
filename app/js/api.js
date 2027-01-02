@@ -27,8 +27,19 @@ const Api = (() => {
         });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const text = await res.text();
-        try { return JSON.parse(text); }
+        let parsed;
+        try { parsed = JSON.parse(text); }
         catch (e) { throw new Error('SERVER_HTML'); }
+        // The server says in so many words whether the district has suspended
+        // the service: ping always carries `halted`, and so does every refusal
+        // while it is. app.js listens and raises or lifts the suspended screen.
+        if (parsed && typeof parsed.halted === 'boolean') {
+          try {
+            window.dispatchEvent(new CustomEvent('svc-state',
+              { detail: { halted: parsed.halted, msg: parsed.msg || '' } }));
+          } catch (e) { /* a listener fault must not look like a network fault */ }
+        }
+        return parsed;
       } catch (e) { lastErr = e; }
     }
     throw lastErr;

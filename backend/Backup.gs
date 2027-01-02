@@ -44,6 +44,7 @@ function removeBackupTrigger() {
 
 /** Take a dated backup now. Safe to run at any time; never deletes live data. */
 function backupNow() {
+  if (serviceHalted_()) return; // district halt: see serviceHalted_ in Util.gs
   const stamp = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd_HHmm');
   const root = backupRoot_();
   const dated = root.createFolder(stamp);

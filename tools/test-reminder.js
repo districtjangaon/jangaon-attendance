@@ -142,6 +142,13 @@ const RPT = (uid) => ({ key: uid + '_' + D + '_RPT', awcId: 'A0001' });
 
   n = await run('2026-09-02T12:00:00+05:30', {
     accounts: { U1: AWT }, rows: [IN('U1')],
+    kv: { svcHalted: { at: 1, msg: '' } }
+  });
+  check('nothing at all while the district has suspended the service',
+    n.length === 0, JSON.stringify(n));
+
+  n = await run('2026-09-02T12:00:00+05:30', {
+    accounts: { U1: AWT }, rows: [IN('U1')],
     kv: { 'notified_U1_20260902_RPT': new Date('2026-09-02T11:30:00+05:30').getTime() }
   });
   check('not again within two hours of the last one', n.length === 0, JSON.stringify(n));

@@ -332,6 +332,7 @@ function installTriggers_() {
  * Processes at most 3 day-folders per run to stay inside the 6-min limit.
  */
 function reaperJob() {
+  if (serviceHalted_()) return; // district halt: see serviceHalted_ in Util.gs
   const cutoff = fmtDay_(Date.now() - PHOTO_RETENTION_DAYS * 86400000);
   const root = DriveApp.getFolderById(PROPS.getProperty('PHOTOS_ROOT_ID'));
   const it = root.getFolders();
@@ -357,6 +358,7 @@ function reaperJob() {
 
 /** From the 25th, make sure next month's spreadsheet exists before it's needed. */
 function monthPrep() {
+  if (serviceHalted_()) return; // district halt: see serviceHalted_ in Util.gs
   const now = new Date();
   if (Number(Utilities.formatDate(now, TZ, 'd')) < 25) return;
   const y = Number(Utilities.formatDate(now, TZ, 'yyyy'));
@@ -882,4 +884,20 @@ function finishRelease() {
   Logger.log('---- Committee finding 5: Helper accounts, by cause ----');
   const audit = deviceAudit();   // read-only; safe at any hour
   return { steps: out, helperAccounts: audit };
+}
+
+// ---- service halt / resume (owner-run, from the editor) ----
+// The switch itself is serviceHalted_() in Util.gs. These two set the script
+// property that overrides the default compiled into the build, and leave a
+// line in the Audit sheet saying what it was flipped from.
+function serviceHalt() { return setServiceState_('HALTED'); }
+function serviceResume() { return setServiceState_('LIVE'); }
+
+function setServiceState_(state) {
+  const had = PROPS.getProperty('SERVICE_STATE') ||
+    ('(unset: default ' + (SERVICE_HALTED_DEFAULT ? 'HALTED' : 'LIVE') + ')');
+  PROPS.setProperty('SERVICE_STATE', state);
+  audit_('MAINTENANCE', 'SERVICE_STATE', 'service', had, state);
+  Logger.log('SERVICE_STATE: ' + had + ' -> ' + state);
+  return had + ' -> ' + state;
 }

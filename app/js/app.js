@@ -233,10 +233,52 @@ const App = (() => {
     window.addEventListener('error', e => { say(e.message); });
   }
 
+  // ---------- service suspended (district halt) ----------
+  // The server is the authority: every reply that carries `halted` reaches
+  // here through Api.post. The state is kept in kv so the screen is up at the
+  // next open before any network answers, and so the service worker - which
+  // reads the same store - stops reminding people to mark in an app that
+  // cannot take a mark. Accounts and the queue are left exactly as they are.
+  let svcCheckedAt = 0;
+
+  function showHalt(on, msg) {
+    const el = $('svc-halt');
+    if (on && msg) $('svc-halt-msg').textContent = String(msg).slice(0, 400);
+    if (on) $('svc-halt-build').textContent = 'BUILD: ' + window.APP_BUILD;
+    if (on && el.hidden) Camera.stop(); // never leave the camera running under it
+    el.hidden = !on;
+  }
+
+  function checkService() {
+    // While suspended, ask on every return to the app; otherwise at most once
+    // in ten minutes. ping reads one script property and touches no sheet.
+    if ($('svc-halt').hidden && Date.now() - svcCheckedAt < 10 * 60 * 1000) return;
+    svcCheckedAt = Date.now();
+    Api.post({ action: 'ping' }).catch(() => {});
+  }
+
+  async function watchService() {
+    window.addEventListener('svc-state', e => {
+      const d = e.detail || {};
+      showHalt(!!d.halted, d.msg);
+      (d.halted ? DB.kvSet('svcHalted', { at: Date.now(), msg: d.msg || '' })
+        : DB.kvDel('svcHalted')).catch(() => {});
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) checkService();
+    });
+    try {
+      const known = await DB.kvGet('svcHalted');
+      if (known) showHalt(true, known.msg);
+    } catch (e) { /* no store yet: the server's answer decides */ }
+    checkService();
+  }
+
   // ---------- init ----------
   async function init() {
     window.APP_BUILD = readBuild();
     installCrashSurface();
+    watchService(); // district halt: the suspended screen, if the server says so
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('sw.js').catch(() => {});
       // A new version activated: reload to run it — but never mid-capture,

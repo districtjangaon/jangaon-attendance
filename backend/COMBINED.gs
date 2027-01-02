@@ -4,8 +4,8 @@
  * Paste this whole file into Code.gs, and backend/appsscript.json
  * into the manifest (Project Settings -> show manifest).
  */
-const BACKEND_BUILD = '2df3c1dca03d';
-const APP_BUILD_SHIPPED = '20261024-1715';
+const BACKEND_BUILD = '7cdbb1453b8a';
+const APP_BUILD_SHIPPED = '20270102-1722';
 
 ///////////////////////////////////////////////////////////////////////////
 //  Util.gs
@@ -29,11 +29,53 @@ const APP_BUILD_SHIPPED = '20261024-1715';
  *   GH_BRANCH        default "main"
  *   JITTER_MAX_SEC   client sync jitter ceiling, default 90
  *   USER_SEQ         id counter for console-added users (import seeds it)
+ *   SERVICE_STATE    LIVE | HALTED; unset follows SERVICE_HALTED_DEFAULT below
+ *   SERVICE_HALT_MSG optional sentence shown to users while halted
  */
 
 const TZ = 'Asia/Kolkata';
 const PROPS = PropertiesService.getScriptProperties();
 const CACHE = CacheService.getScriptCache();
+
+/**
+ * SERVICE HALT - district instruction, 2027-01-02: the app is no longer
+ * required; disconnect every user and stop all operation and access, for now.
+ *
+ * While halted, doGet/doPost refuse every action except `ping` (Main.gs), and
+ * every time-driven job returns at once: summaryTick, nightlyJob, reaperJob,
+ * monthPrep, backupNow, sendDailyAttendanceEmail, featureDaily. Nothing is
+ * deleted and nothing is rewritten - users, sessions, attendance rows, photos
+ * and the installed triggers are all left exactly as they were - so coming
+ * back is one switch, and no worker has to sign in again.
+ *
+ * The default lives in the source because a halt must not depend on somebody
+ * reaching the editor: deploying this build IS the halt. The script property
+ * SERVICE_STATE overrides it without a deploy:
+ *   LIVE     run normally   (serviceResume() in Maintenance.gs sets this)
+ *   HALTED   halted         (serviceHalt())
+ *   unset    follow SERVICE_HALTED_DEFAULT
+ * SERVICE_HALT_MSG, if set, replaces the sentence the clients show.
+ */
+const SERVICE_HALTED_DEFAULT = true;
+const SERVICE_HALT_TEXT = 'This attendance service has been suspended by the district office. ' +
+  'Attendance cannot be marked in this app for now.';
+
+function serviceHalted_() {
+  let v = '';
+  try { v = String(PROPS.getProperty('SERVICE_STATE') || '').trim().toUpperCase(); }
+  catch (e) { /* unreadable: the default decides */ }
+  if (v === 'LIVE') return false;
+  if (v === 'HALTED') return true;
+  return SERVICE_HALTED_DEFAULT;
+}
+
+/** What every refused request is told. `halted` is what the clients key on. */
+function serviceHaltReply_() {
+  let msg = '';
+  try { msg = String(PROPS.getProperty('SERVICE_HALT_MSG') || '').trim(); }
+  catch (e) { /* the built-in sentence */ }
+  return { ok: false, code: 'SERVICE_HALTED', halted: true, msg: msg || SERVICE_HALT_TEXT };
+}
 
 /**
  * Chunked cache read/write.
@@ -4181,6 +4223,7 @@ function apiReviewList_(auth, req) {
  */
 
 function summaryTick() {
+  if (serviceHalted_()) return; // district halt: see serviceHalted_ in Util.gs
   const now = new Date();
   const h = Number(Utilities.formatDate(now, TZ, 'H'));
   const min = Number(Utilities.formatDate(now, TZ, 'm'));
@@ -4590,6 +4633,7 @@ function publishToday() {
 
 // ---- nightly full build ----
 function nightlyJob() {
+  if (serviceHalted_()) return; // district halt: see serviceHalted_ in Util.gs
   const now = new Date();
   const ym = Utilities.formatDate(now, TZ, 'yyyy-MM');
   // Seen pings are append-only; a week is all the map ever looks back.
@@ -4977,6 +5021,7 @@ function removeDailyEmailTrigger() {
 
 /** Trigger target. */
 function sendDailyAttendanceEmail() {
+  if (serviceHalted_()) return; // district halt: see serviceHalted_ in Util.gs
   dailyAttendanceEmail_(fmtDay_(Date.now()), DAILY_EMAIL_TO, false);
 }
 
@@ -5605,6 +5650,7 @@ function removeBackupTrigger() {
 
 /** Take a dated backup now. Safe to run at any time; never deletes live data. */
 function backupNow() {
+  if (serviceHalted_()) return; // district halt: see serviceHalted_ in Util.gs
   const stamp = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd_HHmm');
   const root = backupRoot_();
   const dated = root.createFolder(stamp);
@@ -6048,6 +6094,7 @@ function installTriggers_() {
  * Processes at most 3 day-folders per run to stay inside the 6-min limit.
  */
 function reaperJob() {
+  if (serviceHalted_()) return; // district halt: see serviceHalted_ in Util.gs
   const cutoff = fmtDay_(Date.now() - PHOTO_RETENTION_DAYS * 86400000);
   const root = DriveApp.getFolderById(PROPS.getProperty('PHOTOS_ROOT_ID'));
   const it = root.getFolders();
@@ -6073,6 +6120,7 @@ function reaperJob() {
 
 /** From the 25th, make sure next month's spreadsheet exists before it's needed. */
 function monthPrep() {
+  if (serviceHalted_()) return; // district halt: see serviceHalted_ in Util.gs
   const now = new Date();
   if (Number(Utilities.formatDate(now, TZ, 'd')) < 25) return;
   const y = Number(Utilities.formatDate(now, TZ, 'yyyy'));
@@ -6600,6 +6648,22 @@ function finishRelease() {
   return { steps: out, helperAccounts: audit };
 }
 
+// ---- service halt / resume (owner-run, from the editor) ----
+// The switch itself is serviceHalted_() in Util.gs. These two set the script
+// property that overrides the default compiled into the build, and leave a
+// line in the Audit sheet saying what it was flipped from.
+function serviceHalt() { return setServiceState_('HALTED'); }
+function serviceResume() { return setServiceState_('LIVE'); }
+
+function setServiceState_(state) {
+  const had = PROPS.getProperty('SERVICE_STATE') ||
+    ('(unset: default ' + (SERVICE_HALTED_DEFAULT ? 'HALTED' : 'LIVE') + ')');
+  PROPS.setProperty('SERVICE_STATE', state);
+  audit_('MAINTENANCE', 'SERVICE_STATE', 'service', had, state);
+  Logger.log('SERVICE_STATE: ' + had + ' -> ' + state);
+  return had + ' -> ' + state;
+}
+
 ///////////////////////////////////////////////////////////////////////////
 //  Features.gs
 ///////////////////////////////////////////////////////////////////////////
@@ -6763,6 +6827,7 @@ function featurePost_(auth, req) {
  * the day it reports on has closed and before the field is out.
  */
 function featureDaily() {
+  if (serviceHalted_()) return 'service halted: nothing run'; // district halt: see serviceHalted_ in Util.gs
   const out = [];
   let loaded;
   try { loaded = featureLoad_(); } catch (err) { return 'features could not be loaded: ' + err; }
@@ -8410,7 +8475,11 @@ function doPost(e) {
     // rolled, not only the one named in .clasp.json — on 2026-08-30 one of the
     // two was a version behind and answered every request as if it were fine.
     // A content hash of code carries no identifier and no secret.
-    if (action === 'ping') return jsonOut_({ ok: true, ts: nowIso_(), build: backendBuild_() });
+    if (action === 'ping') return jsonOut_({ ok: true, ts: nowIso_(), build: backendBuild_(), halted: serviceHalted_() });
+    // District halt (Util.gs, serviceHalted_): nothing below this line runs -
+    // no login, no sync, no console read. ping alone stays up, so a deploy can
+    // still be verified and a client can learn that the service is back.
+    if (serviceHalted_()) return jsonOut_(serviceHaltReply_());
     if (action === 'login') return jsonOut_(apiLogin_(req));
     if (action === 'diag') return jsonOut_(apiDiag_(req)); // DIAG_KEY-gated, read-only
     // Sits beside login for the same reason login does: a worker locked out of
@@ -8493,7 +8562,8 @@ function backendBuild_() {
 function doGet(e) {
   const action = (e && e.parameter && e.parameter.action) || '';
   try {
-    if (action === 'ping') return jsonOut_({ ok: true, ts: nowIso_(), build: backendBuild_() });
+    if (action === 'ping') return jsonOut_({ ok: true, ts: nowIso_(), build: backendBuild_(), halted: serviceHalted_() });
+    if (serviceHalted_()) return jsonOut_(serviceHaltReply_()); // district halt: photos too
     if (action === 'photo') return apiPhoto_(e.parameter);
     return jsonOut_({ ok: true, service: 'attendance-backend', ts: nowIso_() });
   } catch (err) {

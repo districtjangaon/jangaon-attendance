@@ -20,7 +20,11 @@ function doPost(e) {
     // rolled, not only the one named in .clasp.json — on 2026-08-30 one of the
     // two was a version behind and answered every request as if it were fine.
     // A content hash of code carries no identifier and no secret.
-    if (action === 'ping') return jsonOut_({ ok: true, ts: nowIso_(), build: backendBuild_() });
+    if (action === 'ping') return jsonOut_({ ok: true, ts: nowIso_(), build: backendBuild_(), halted: serviceHalted_() });
+    // District halt (Util.gs, serviceHalted_): nothing below this line runs -
+    // no login, no sync, no console read. ping alone stays up, so a deploy can
+    // still be verified and a client can learn that the service is back.
+    if (serviceHalted_()) return jsonOut_(serviceHaltReply_());
     if (action === 'login') return jsonOut_(apiLogin_(req));
     if (action === 'diag') return jsonOut_(apiDiag_(req)); // DIAG_KEY-gated, read-only
     // Sits beside login for the same reason login does: a worker locked out of
@@ -103,7 +107,8 @@ function backendBuild_() {
 function doGet(e) {
   const action = (e && e.parameter && e.parameter.action) || '';
   try {
-    if (action === 'ping') return jsonOut_({ ok: true, ts: nowIso_(), build: backendBuild_() });
+    if (action === 'ping') return jsonOut_({ ok: true, ts: nowIso_(), build: backendBuild_(), halted: serviceHalted_() });
+    if (serviceHalted_()) return jsonOut_(serviceHaltReply_()); // district halt: photos too
     if (action === 'photo') return apiPhoto_(e.parameter);
     return jsonOut_({ ok: true, service: 'attendance-backend', ts: nowIso_() });
   } catch (err) {

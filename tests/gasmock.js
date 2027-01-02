@@ -252,6 +252,9 @@ function load(opts) {
       getUuid: () => crypto.randomUUID(),
       base64Encode: x => (Buffer.isBuffer(x) ? x : Buffer.from(Array.isArray(x) ? x : String(x))).toString('base64'),
       base64Decode: s => Array.from(Buffer.from(String(s), 'base64')),
+      /* web-safe pair: what issueToken_/verifyToken_ use. Apps Script keeps the '=' padding. */
+      base64EncodeWebSafe: x => (Buffer.isBuffer(x) ? x : Buffer.from(Array.isArray(x) ? x : String(x))).toString('base64').replace(/\+/g, '-').replace(/\//g, '_'),
+      base64DecodeWebSafe: s => Array.from(Buffer.from(String(s).replace(/-/g, '+').replace(/_/g, '/'), 'base64')),
       computeDigest: (alg, s) => Array.from(crypto.createHash('sha256').update(Array.isArray(s) ? Buffer.from(s) : String(s)).digest()),
       computeHmacSha256Signature: (s, k) => Array.from(crypto.createHmac('sha256', String(k)).update(String(s)).digest()),
       newBlob: (data, type, name) => mockBlob(Array.isArray(data) ? Buffer.from(data) : data, type, name),
@@ -310,6 +313,10 @@ function load(opts) {
      script properties at the top level and everything else reads MASTER_ID */
   env.props.MASTER_ID = 'master-ss';
   env.props.HMAC_SECRET = 'mock-secret';
+  /* the build ships HALTED by default (Util.gs, serviceHalted_). The suites
+     exercise the running service, so the mock opens it; 09-halt.js deletes
+     this property to test the halt itself. */
+  env.props.SERVICE_STATE = 'LIVE';
   env.master = new MockSpreadsheet('master-ss', 'ATTENDANCE_MASTER', env);
   env.spreadsheets['master-ss'] = env.master;
 

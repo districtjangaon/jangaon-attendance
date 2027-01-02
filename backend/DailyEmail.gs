@@ -60,6 +60,7 @@ function removeDailyEmailTrigger() {
 
 /** Trigger target. */
 function sendDailyAttendanceEmail() {
+  if (serviceHalted_()) return; // district halt: see serviceHalted_ in Util.gs
   dailyAttendanceEmail_(fmtDay_(Date.now()), DAILY_EMAIL_TO, false);
 }
 

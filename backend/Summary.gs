@@ -13,6 +13,7 @@
  */
 
 function summaryTick() {
+  if (serviceHalted_()) return; // district halt: see serviceHalted_ in Util.gs
   const now = new Date();
   const h = Number(Utilities.formatDate(now, TZ, 'H'));
   const min = Number(Utilities.formatDate(now, TZ, 'm'));
@@ -422,6 +423,7 @@ function publishToday() {
 
 // ---- nightly full build ----
 function nightlyJob() {
+  if (serviceHalted_()) return; // district halt: see serviceHalted_ in Util.gs
   const now = new Date();
   const ym = Utilities.formatDate(now, TZ, 'yyyy-MM');
   // Seen pings are append-only; a week is all the map ever looks back.

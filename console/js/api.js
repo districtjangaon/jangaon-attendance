@@ -44,6 +44,14 @@ const Api = (() => {
         try { parsed = JSON.parse(text); }
         catch (e) { throw new Error('SERVER_HTML'); }
         perfLog_(true, performance.now() - t0, i);
+        // District halt: ping always carries `halted`, and so does every
+        // refusal while the service is suspended. app.js raises the screen.
+        if (parsed && typeof parsed.halted === 'boolean') {
+          try {
+            window.dispatchEvent(new CustomEvent('svc-state',
+              { detail: { halted: parsed.halted, msg: parsed.msg || '' } }));
+          } catch (e) { /* a listener fault must not look like a network fault */ }
+        }
         return parsed;
       } catch (e) { perfLog_(false, performance.now() - t0, i); lastErr = e; }
     }

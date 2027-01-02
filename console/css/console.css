@@ -588,3 +588,12 @@ tr.on td{background:var(--pri-2)}
   .charts{grid-template-columns:repeat(4,minmax(0,1fr))}
   .content{padding-left:40px;padding-right:40px;padding-bottom:52px}
 }
+
+/* service suspended (district halt) */
+.svc-halt{position:fixed;inset:0;z-index:200;overflow:auto;background:var(--bg,#EEF1F7);display:flex;align-items:center;justify-content:center;padding:28px}
+.svc-halt-card{width:100%;max-width:34em;text-align:center}
+.svc-halt-eyebrow{margin:0;font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--tx-3)}
+.svc-halt h2{margin:12px 0 0;font-size:28px;font-weight:800;letter-spacing:-.02em;color:var(--tx)}
+#svc-halt-msg{margin:14px 0 0;font-size:17px;line-height:1.5;color:var(--tx)}
+.svc-halt-note{margin:12px 0 0;font-size:15px;line-height:1.5;color:var(--tx-2)}
+.svc-halt-build{margin:22px 0 0;font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:var(--tx-3)}

@@ -87,6 +87,9 @@ function reset(existingStamps) {
   copies = [];
   Object.keys(FILES).forEach(k => delete FILES[k]);
   Object.keys(PROPS).forEach(k => delete PROPS[k]);
+  // The build ships halted by default (Util.gs, serviceHalted_) and a halted
+  // service takes no backup; these checks are about a running one.
+  PROPS.SERVICE_STATE = 'LIVE';
   ROOT_FOLDER = makeFolder(g('BACKUP_FOLDER_NAME'),
     (existingStamps || []).map(s => makeFolder(s)));
 }

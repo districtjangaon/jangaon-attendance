@@ -4345,6 +4345,16 @@ const App = (() => {
       $('btn-density').setAttribute('aria-pressed', 'false');
     }
     bind();
+    // District halt: the server's word, relayed by Api.post. Asked once at
+    // open, so the suspended screen is up before anyone types a number.
+    window.addEventListener('svc-state', e => {
+      const d = e.detail || {};
+      if (d.halted && d.msg) $('svc-halt-msg').textContent = String(d.msg).slice(0, 400);
+      const tag = document.querySelector('.build-tag');
+      $('svc-halt-build').textContent = tag ? tag.textContent : '';
+      $('svc-halt').hidden = !d.halted;
+    });
+    Api.post({ action: 'ping' }).catch(() => {});
     if (token && me) {
       try { await boot(); return; } catch (e) { /* fall through to login */ }
     }

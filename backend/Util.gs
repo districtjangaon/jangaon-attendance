@@ -16,11 +16,53 @@
  *   GH_BRANCH        default "main"
  *   JITTER_MAX_SEC   client sync jitter ceiling, default 90
  *   USER_SEQ         id counter for console-added users (import seeds it)
+ *   SERVICE_STATE    LIVE | HALTED; unset follows SERVICE_HALTED_DEFAULT below
+ *   SERVICE_HALT_MSG optional sentence shown to users while halted
  */
 
 const TZ = 'Asia/Kolkata';
 const PROPS = PropertiesService.getScriptProperties();
 const CACHE = CacheService.getScriptCache();
+
+/**
+ * SERVICE HALT - district instruction, 2027-01-02: the app is no longer
+ * required; disconnect every user and stop all operation and access, for now.
+ *
+ * While halted, doGet/doPost refuse every action except `ping` (Main.gs), and
+ * every time-driven job returns at once: summaryTick, nightlyJob, reaperJob,
+ * monthPrep, backupNow, sendDailyAttendanceEmail, featureDaily. Nothing is
+ * deleted and nothing is rewritten - users, sessions, attendance rows, photos
+ * and the installed triggers are all left exactly as they were - so coming
+ * back is one switch, and no worker has to sign in again.
+ *
+ * The default lives in the source because a halt must not depend on somebody
+ * reaching the editor: deploying this build IS the halt. The script property
+ * SERVICE_STATE overrides it without a deploy:
+ *   LIVE     run normally   (serviceResume() in Maintenance.gs sets this)
+ *   HALTED   halted         (serviceHalt())
+ *   unset    follow SERVICE_HALTED_DEFAULT
+ * SERVICE_HALT_MSG, if set, replaces the sentence the clients show.
+ */
+const SERVICE_HALTED_DEFAULT = true;
+const SERVICE_HALT_TEXT = 'This attendance service has been suspended by the district office. ' +
+  'Attendance cannot be marked in this app for now.';
+
+function serviceHalted_() {
+  let v = '';
+  try { v = String(PROPS.getProperty('SERVICE_STATE') || '').trim().toUpperCase(); }
+  catch (e) { /* unreadable: the default decides */ }
+  if (v === 'LIVE') return false;
+  if (v === 'HALTED') return true;
+  return SERVICE_HALTED_DEFAULT;
+}
+
+/** What every refused request is told. `halted` is what the clients key on. */
+function serviceHaltReply_() {
+  let msg = '';
+  try { msg = String(PROPS.getProperty('SERVICE_HALT_MSG') || '').trim(); }
+  catch (e) { /* the built-in sentence */ }
+  return { ok: false, code: 'SERVICE_HALTED', halted: true, msg: msg || SERVICE_HALT_TEXT };
+}
 
 /**
  * Chunked cache read/write.
