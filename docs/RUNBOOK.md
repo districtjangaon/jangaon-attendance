@@ -209,15 +209,32 @@ date is **halted by default**: every request except `ping` is refused with
 `SERVICE_HALTED`, and all seven time-driven jobs (`summaryTick`, `nightlyJob`,
 `reaperJob`, `monthPrep`, `backupNow`, `sendDailyAttendanceEmail`,
 `featureDaily`) return without doing anything. Nothing was deleted: users,
-sessions, attendance rows, photographs and the installed triggers are
-untouched. The app and the console show a "Service suspended" screen.
+attendance rows, photographs and the installed triggers are untouched.
+
+**What users see.** The app and the console show three words and nothing
+else: `SERVICE NOT FOUND`. There is no sign-in screen, no menu and no footer
+(the build tag is not on that screen either; it is still in the page source
+and in `ping`). Both are locked by default and unlock only when the server
+answers that the service is running, so the screen is the same with or
+without a network.
+
+**Everybody is signed out.** When an app hears `halted` it drops every
+account on that phone; the console drops its session. Records a phone had
+saved but not sent are kept on the phone. On the server, `serviceHalt` and
+`serviceResume` revoke every session (Audit action `SESSIONS_REVOKED_ALL`), so
+after a resume **every user signs in again with their PIN**. Device bindings
+are not touched, so nobody needs a new phone approval.
 
 - **Resume:** Apps Script editor -> run `serviceResume` (Maintenance.gs). It
-  sets the script property `SERVICE_STATE=LIVE` and writes an Audit row. No
-  deploy and no app update: phones lift the screen at their next open, nobody
-  has to sign in again, and anything a phone had queued is sent then.
-- **Suspend again:** run `serviceHalt`.
-- **Change the sentence users see:** script property `SERVICE_HALT_MSG`.
+  revokes every session, sets the script property `SERVICE_STATE=LIVE` and
+  writes two Audit rows. No deploy and no app update: phones show the sign-in
+  screen at their next open, and anything a phone had queued is sent after
+  its owner signs in. Run the function - setting the property by hand resumes
+  the service without signing anybody out.
+- **Suspend again:** run `serviceHalt`. It signs everybody out at once.
+- **The words on the screen** are fixed in the app and console builds. The
+  script property `SERVICE_HALT_MSG` changes only the `msg` field of the
+  refusal reply, which the current builds do not display.
 - **Check from a terminal:** `curl -sL "<exec url>?action=ping"` answers
   `"halted":true` or `"halted":false`.
 - **While suspended** the photo reaper does not run, so photographs are kept

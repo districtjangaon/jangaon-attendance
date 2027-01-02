@@ -4345,15 +4345,27 @@ const App = (() => {
       $('btn-density').setAttribute('aria-pressed', 'false');
     }
     bind();
-    // District halt: the server's word, relayed by Api.post. Asked once at
-    // open, so the suspended screen is up before anyone types a number.
+    // District halt. The console is LOCKED unless the server has said the
+    // service is running: index.html ships <body class="dense svc-locked">,
+    // and under that class the stylesheet renders three words - SERVICE NOT
+    // FOUND - and nothing else. Api.post relays the server's word on every
+    // reply that carries it, and it is asked once at open. "Running" is
+    // remembered in localStorage so a running console opens without waiting
+    // on the network. A halted answer also signs this browser out.
+    const lockSvc = on => { document.body.classList.toggle('svc-locked', on); };
     window.addEventListener('svc-state', e => {
-      const d = e.detail || {};
-      if (d.halted && d.msg) $('svc-halt-msg').textContent = String(d.msg).slice(0, 400);
-      const tag = document.querySelector('.build-tag');
-      $('svc-halt-build').textContent = tag ? tag.textContent : '';
-      $('svc-halt').hidden = !d.halted;
+      const halted = !!(e.detail || {}).halted;
+      lockSvc(halted);
+      try {
+        if (halted) localStorage.removeItem('svcLive');
+        else localStorage.setItem('svcLive', '1');
+      } catch (err) { /* a hint, not a record */ }
+      // token cleared first: doLogout() must not ask a halted server to log out
+      if (halted && (token || me)) { token = null; doLogout(); }
     });
+    try {
+      if (localStorage.getItem('svcLive') === '1') lockSvc(false);
+    } catch (e) { /* storage shut: locked until the server answers */ }
     Api.post({ action: 'ping' }).catch(() => {});
     if (token && me) {
       try { await boot(); return; } catch (e) { /* fall through to login */ }

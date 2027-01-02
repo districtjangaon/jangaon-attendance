@@ -23,7 +23,7 @@
   </script>
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body class="svc-locked">
   <header class="nav" id="topnav">
     <span class="side"><button id="btn-refresh-app" class="refresh-btn" title="Refresh app" aria-label="Refresh app">&#8635;</button></span>
     <h1 class="grad">Sisu Mahila Samridhi</h1>
@@ -354,20 +354,15 @@
     </div>
   </div>
 
-  <!-- Service suspended. Raised when the server answers halted (district
-       instruction 2027-01-02); lifted only by the server saying it is back. -->
-  <div id="svc-halt" class="svc-halt" role="alertdialog" aria-modal="true" aria-labelledby="svc-halt-title" aria-describedby="svc-halt-msg" hidden>
-    <div class="svc-halt-card">
-      <p class="svc-halt-eyebrow">District office notice</p>
-      <h2 id="svc-halt-title">Service suspended</h2>
-      <p id="svc-halt-msg">This attendance service has been suspended by the district office. Attendance cannot be marked in this app for now.</p>
-      <p class="svc-halt-note">Attendance and reports you already submitted are kept on record. Anything saved on this phone but not yet sent stays on this phone.</p>
-      <p class="svc-halt-note">For any question, connect with the EDM (e-District Manager).</p>
-      <p id="svc-halt-build" class="svc-halt-build"></p>
-    </div>
+  <!-- SERVICE NOT FOUND (district instruction 2027-01-02). The body ships
+       .svc-locked, and under that class the stylesheet renders this and
+       nothing else. app.js removes the class only when the server says the
+       service is running. Three words, by instruction - no other text. -->
+  <div id="svc-halt" class="svc-halt" role="alert">
+    <p id="svc-halt-msg" class="svc-halt-text">SERVICE NOT FOUND</p>
   </div>
 
-  <footer class="build-tag">BUILD: v6.4-20270102-1722</footer>
+  <footer class="build-tag">BUILD: v6.5-20270102-2245</footer>
 
   <nav id="bottom-nav" class="tabs" hidden>
     <button id="nav-home"><svg viewBox="0 0 24 24"><path d="M12 3 2 12h3v8h5v-6h4v6h5v-8h3z"/></svg><span>Home</span></button>

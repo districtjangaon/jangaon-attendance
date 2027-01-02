@@ -8,7 +8,9 @@
      - refusing writes nothing;
      - every time-driven job stands down. A halted service that went on
        mailing "not marked" lists would be accusing people who cannot mark;
-     - it is one switch back, and no session was destroyed on the way. */
+     - what a refused user is told is three words: SERVICE NOT FOUND;
+     - it is one switch back - but the halt signs everybody out, so every
+       session from before it is dead and each user signs in again. */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -60,9 +62,11 @@ module.exports = {
     t.ok(refused(get({})), 'halted: the bare GET is refused', JSON.stringify(get({})));
     t.ok(refused(get({ action: 'photo', id: 'p1', token: token })), 'halted: the photo proxy is refused');
 
+    t.eq(env.post({ action: 'login', phone: '9000000001', deviceId: 'd' }).msg, 'SERVICE NOT FOUND',
+      'halted: what a refused user is told is three words');
     env.props.SERVICE_HALT_MSG = 'Closed by order no. 1.';
     t.eq(env.post({ action: 'login', phone: '9000000001', deviceId: 'd' }).msg, 'Closed by order no. 1.',
-      'halted: SERVICE_HALT_MSG replaces the sentence shown to users');
+      'halted: SERVICE_HALT_MSG replaces the text of the reply');
     delete env.props.SERVICE_HALT_MSG;
 
     env.props.SERVICE_STATE = 'maybe';
@@ -95,16 +99,42 @@ module.exports = {
         fn + ' checks the halt before anything else', m ? m[1] : 'function not found');
     });
 
-    /* ---- one switch back ---- */
-    t.contains(ctx.serviceResume(), '-> LIVE', 'serviceResume() reports what it changed');
+    /* ---- one switch back, and everybody signs in again ---- */
+    const open = () => {
+      const sh = env.master.getSheetByName('Sessions');
+      const n = sh.getLastRow() - 1;
+      return n < 1 ? 0 : sh.getRange(2, 6, n, 1).getValues().filter(r => String(r[0]) !== 'TRUE').length;
+    };
+    const auditActions = from => {
+      const sh = env.master.getSheetByName('Audit');
+      const n = sh.getLastRow() - from;
+      return n < 1 ? [] : sh.getRange(from + 1, 3, n, 1).getValues().map(r => String(r[0]));
+    };
+    t.ok(open() >= 1, 'while halted, the session from before the halt is still open on the sheet', String(open()));
+
+    const said = ctx.serviceResume();
+    t.contains(said, '-> LIVE', 'serviceResume() reports what it changed');
+    t.contains(said, 'sessions signed out: ', 'and how many sessions it closed');
     t.eq(env.props.SERVICE_STATE, 'LIVE', 'and sets SERVICE_STATE=LIVE');
-    t.eq(rows('Audit'), audits + 1, 'the resume is audit-logged');
+    t.eq(open(), 0, 'resume: every session from before the halt is revoked');
+    t.eq(auditActions(audits), ['SESSIONS_REVOKED_ALL', 'SERVICE_STATE'],
+      'the sign-out and the resume are both audit-logged');
     t.eq(env.post({ action: 'ping' }).halted, false, 'resumed: ping says halted=false');
-    t.eq(env.post({ action: 'nameMap', token: token }).ok, true,
-      'resumed: the session issued before the halt still works - nobody was signed out');
+    t.eq(env.post({ action: 'nameMap', token: token }).code, 'REVOKED',
+      'resumed: the session issued before the halt is dead, though it was cached as good');
+    const fresh = ctx.issueToken_(ctx.getUserById_('U2000'), 'dev-1');
+    t.eq(env.post({ action: 'nameMap', token: fresh }).ok, true, 'resumed: signing in again works');
+
+    t.contains(ctx.serviceResume(), 'nobody signed out', 'resuming a service that is already running says so');
+    t.eq(env.post({ action: 'nameMap', token: fresh }).ok, true, 'and signs nobody out');
+    t.eq(auditActions(audits + 2), ['SERVICE_STATE'], 'and logs only the switch');
 
     ctx.serviceHalt();
-    t.eq(rows('Audit'), audits + 2, 'the halt is audit-logged too');
-    t.ok(refused(env.post({ action: 'nameMap', token: token })), 'serviceHalt() shuts it again');
+    t.eq(auditActions(audits + 3), ['SESSIONS_REVOKED_ALL', 'SERVICE_STATE'], 'a halt and its sign-out are audit-logged too');
+    t.ok(refused(env.post({ action: 'nameMap', token: fresh })), 'serviceHalt() shuts it again');
+    t.eq(open(), 0, 'and closes every session at once');
+    ctx.serviceResume();
+    t.eq(env.post({ action: 'nameMap', token: fresh }).code, 'REVOKED',
+      'a session from before serviceHalt() does not come back with the service');
   }
 };

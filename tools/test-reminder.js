@@ -50,7 +50,7 @@ function makeIdb(stores) {
 /** Run reminderCheck at a given clock and return the notifications raised. */
 function run(at, { accounts, rows, kv }) {
   const stores = {
-    kv: Object.assign({ accounts }, kv || {}),
+    kv: Object.assign({ accounts, svcLive: { at: 1 } }, kv || {}),
     queue: {},
     history: {}
   };
@@ -142,9 +142,9 @@ const RPT = (uid) => ({ key: uid + '_' + D + '_RPT', awcId: 'A0001' });
 
   n = await run('2026-09-02T12:00:00+05:30', {
     accounts: { U1: AWT }, rows: [IN('U1')],
-    kv: { svcHalted: { at: 1, msg: '' } }
+    kv: { svcLive: undefined }
   });
-  check('nothing at all while the district has suspended the service',
+  check('nothing at all unless the app has recorded that the service is running',
     n.length === 0, JSON.stringify(n));
 
   n = await run('2026-09-02T12:00:00+05:30', {

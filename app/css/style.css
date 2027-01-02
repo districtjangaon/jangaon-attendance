@@ -591,13 +591,17 @@ html[data-sun="1"] .adv { border: 1.5px solid var(--gold-2); border-left-width: 
   .success-screen { left: 0; }
 }
 
-/* ---------- service suspended (district halt) ---------- */
-.svc-halt { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 200; overflow: auto;
-  background: var(--bg, #F4F5F9); display: flex; align-items: center; justify-content: center; padding: 28px var(--pad, 18px); }
-.svc-halt-card { width: 100%; max-width: 30em; text-align: center; }
-.svc-halt-eyebrow { margin: 0; font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .18em;
-  text-transform: uppercase; color: var(--ink-3); }
-.svc-halt h2 { margin: 12px 0 0; font-family: var(--display); font-size: 28px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); }
-#svc-halt-msg { margin: 14px 0 0; font-size: 17px; line-height: 1.5; color: var(--ink); }
-.svc-halt-note { margin: 12px 0 0; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
-.svc-halt-build { margin: 22px 0 0; font-family: var(--mono); font-size: 11px; letter-spacing: .08em; color: var(--ink-4); }
+/* ---------- service not found (district halt) ---------- */
+/* <body class="svc-locked"> is how index.html ships; app.js removes the class
+   only on the server's word that the service is running. While it is there
+   nothing but the three words is rendered: every other child of <body> is
+   out of the layout, the tab order and the accessibility tree. The words come
+   in after a beat, so a running service - which unlocks within milliseconds
+   of opening - never flashes them. */
+.svc-halt { display: none; }
+body.svc-locked > * { display: none !important; }
+body.svc-locked > #svc-halt { display: flex !important; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 200;
+  background: var(--bg, #F4F5F9); align-items: center; justify-content: center; padding: 28px var(--pad, 18px); }
+.svc-halt-text { margin: 0; text-align: center; font-family: var(--mono); font-size: 22px; font-weight: 700;
+  letter-spacing: .14em; color: var(--ink); animation: svcHaltIn .2s ease-out .35s backwards; }
+@keyframes svcHaltIn { from { opacity: 0; } }

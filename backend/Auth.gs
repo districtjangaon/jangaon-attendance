@@ -300,6 +300,30 @@ function revokeSessionsForUsers_(userIds) {
   return n;
 }
 
+/**
+ * Everybody at once: the district halt signs every user out (serviceHalt and
+ * serviceResume in Maintenance.gs, which hold the script lock around this).
+ * One read and one write. The cached "this session is good" marks go too, or
+ * a session used in the last six hours would outlive its own revocation.
+ * Returns how many sessions were still open.
+ */
+function revokeAllSessions_() {
+  const sh = masterSS_().getSheetByName('Sessions');
+  const last = sh.getLastRow();
+  if (last < 2) return 0;
+  const vals = sh.getRange(2, 1, last - 1, SESS_H.length).getValues();
+  const col = vals.map(function (r) { return [r[5]]; });
+  const keys = [];
+  for (let i = 0; i < vals.length; i++) {
+    if (String(col[i][0]) === 'TRUE') continue;
+    col[i][0] = 'TRUE';
+    keys.push('sessok_' + String(vals[i][0]));
+  }
+  if (keys.length) sh.getRange(2, 6, last - 1, 1).setValues(col);
+  for (let i = 0; i < keys.length; i += 200) CACHE.removeAll(keys.slice(i, i + 200));
+  return keys.length;
+}
+
 // ---------------------------------------------------------------------------
 // App-mode telemetry: is this account using the INSTALLED app or a Chrome
 // tab? The app pings once a day; one upsert row per user in 'AppModes'.

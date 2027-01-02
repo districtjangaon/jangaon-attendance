@@ -220,6 +220,9 @@ const App = (() => {
    */
   function installCrashSurface() {
     const say = (what) => {
+      // SERVICE NOT FOUND is those three words and nothing else: with every
+      // message box out of the layout, the fallback below would be an alert.
+      if (document.body.classList.contains('svc-locked')) return;
       const box = ['rpt-msg', 'cam-msg', 'login-msg', 'home-msg']
         .map(id => $(id)).find(el => el && el.offsetParent !== null);
       const text = 'Something in the app failed (' + String(what).slice(0, 120) +
@@ -233,52 +236,92 @@ const App = (() => {
     window.addEventListener('error', e => { say(e.message); });
   }
 
-  // ---------- service suspended (district halt) ----------
-  // The server is the authority: every reply that carries `halted` reaches
-  // here through Api.post. The state is kept in kv so the screen is up at the
-  // next open before any network answers, and so the service worker - which
-  // reads the same store - stops reminding people to mark in an app that
-  // cannot take a mark. Accounts and the queue are left exactly as they are.
+  // ---------- service not found (district halt) ----------
+  // The app is LOCKED unless the server has said the service is running.
+  // index.html ships <body class="svc-locked">; under that class the
+  // stylesheet renders three words - SERVICE NOT FOUND - and nothing else: no
+  // sign-in screen, no menu, no footer. Every reply that carries `halted`
+  // reaches here through Api.post. "Running" is remembered in kv (svcLive) so
+  // that a running service still opens with no network, and so the service
+  // worker - which reads the same store - raises no reminder without it.
+  //
+  // A halted answer also signs every account on this phone out (district
+  // instruction 2027-01-02). The queue and the history are not touched: a
+  // record that was never sent stays on the phone, and goes up after the next
+  // sign-in if the service ever runs again (Sync skips an owner who is signed
+  // out; it does not drop her records).
   let svcCheckedAt = 0;
+  let svcHeard = false;      // the server has answered, one way or the other
+  let bootSettled = false;   // init() has finished, cleanly or not
+  let haltPending = false;   // a halted answer arrived before it had
 
-  function showHalt(on, msg) {
-    const el = $('svc-halt');
-    if (on && msg) $('svc-halt-msg').textContent = String(msg).slice(0, 400);
-    if (on) $('svc-halt-build').textContent = 'BUILD: ' + window.APP_BUILD;
-    if (on && el.hidden) Camera.stop(); // never leave the camera running under it
-    el.hidden = !on;
+  function svcLocked() { return document.body.classList.contains('svc-locked'); }
+
+  function lockService(on) {
+    if (on && !svcLocked()) Camera.stop(); // never leave the camera running under it
+    document.body.classList.toggle('svc-locked', on);
+  }
+
+  async function haltSignOut() {
+    // init() reads the accounts in several awaited steps; signing out between
+    // two of them would leave it holding a half-read state. Wait for it.
+    if (!bootSettled) { haltPending = true; return; }
+    const stored = await DB.kvGet('accounts') || {};
+    if (!Object.keys(stored).length && !Object.keys(accounts).length) return;
+    accounts = {};
+    activeUid = null;
+    await saveAccounts();
+    resetLogin();
+    show('screen-login');
+  }
+
+  function onServiceState(halted) {
+    svcHeard = true;
+    lockService(halted);
+    if (halted) {
+      DB.kvDel('svcLive').catch(() => {});
+      haltSignOut().catch(() => {});
+    } else {
+      DB.kvSet('svcLive', { at: Date.now() }).catch(() => {});
+    }
   }
 
   function checkService() {
-    // While suspended, ask on every return to the app; otherwise at most once
-    // in ten minutes. ping reads one script property and touches no sheet.
-    if ($('svc-halt').hidden && Date.now() - svcCheckedAt < 10 * 60 * 1000) return;
+    // While locked, ask on every return to the app and every time the network
+    // comes back; otherwise at most once in ten minutes. ping reads one script
+    // property and touches no sheet.
+    if (!svcLocked() && Date.now() - svcCheckedAt < 10 * 60 * 1000) return;
     svcCheckedAt = Date.now();
     Api.post({ action: 'ping' }).catch(() => {});
   }
 
   async function watchService() {
-    window.addEventListener('svc-state', e => {
-      const d = e.detail || {};
-      showHalt(!!d.halted, d.msg);
-      (d.halted ? DB.kvSet('svcHalted', { at: Date.now(), msg: d.msg || '' })
-        : DB.kvDel('svcHalted')).catch(() => {});
-    });
+    if (window.APP_CONFIG.DEMO) { lockService(false); return; } // no server, so no halt
+    window.addEventListener('svc-state', e => { onServiceState(!!(e.detail || {}).halted); });
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) checkService();
     });
-    try {
-      const known = await DB.kvGet('svcHalted');
-      if (known) showHalt(true, known.msg);
-    } catch (e) { /* no store yet: the server's answer decides */ }
+    window.addEventListener('online', checkService);
     checkService();
+    try {
+      // the phone's own record opens a running service without the network;
+      // once the server has spoken, its word stands and this is ignored
+      const live = await DB.kvGet('svcLive');
+      if (live && !svcHeard) lockService(false);
+    } catch (e) { /* no store: stay locked until the server answers */ }
+  }
+
+  /** init() is over, cleanly or not: act on a halted answer that was held back. */
+  function bootDone() {
+    bootSettled = true;
+    if (haltPending) haltSignOut().catch(() => {});
   }
 
   // ---------- init ----------
   async function init() {
     window.APP_BUILD = readBuild();
     installCrashSurface();
-    watchService(); // district halt: the suspended screen, if the server says so
+    watchService(); // district halt: locked on SERVICE NOT FOUND unless the server says running
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('sw.js').catch(() => {});
       // A new version activated: reload to run it — but never mid-capture,
@@ -2659,7 +2702,11 @@ const App = (() => {
     renderAdvList(acc);
   }
 
-  document.addEventListener('DOMContentLoaded', init);
+  // bootDone runs whether init() finished or failed; a failure is passed on
+  // untouched, so it still reaches the crash surface as it always did.
+  document.addEventListener('DOMContentLoaded', () => {
+    init().then(bootDone, e => { bootDone(); throw e; });
+  });
 
   return {
     renderStatus: renderStatus,

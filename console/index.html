@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="vendor/leaflet.css">
   <link rel="stylesheet" href="css/console.css">
 </head>
-<body class="dense">
+<body class="dense svc-locked">
   <!-- ============ LOGIN ============ -->
   <section id="screen-login" class="gate">
     <div class="card">
@@ -555,7 +555,7 @@
       </div>
       <div id="perf-content"><p class="info">Open this tab to run live checks.</p></div>
     </section>
-    <footer class="build-tag">BUILD: v5.11-20270102-1722</footer>
+    <footer class="build-tag">BUILD: v5.12-20270102-2245</footer>
     </div>
     <nav class="bottomnav" id="bottomnav">
       <button data-go="today" aria-current="page"><svg viewBox="0 0 24 24"><path d="M4 13h6V4H4zm0 7h6v-5H4zm10 0h6v-9h-6zm0-16v5h6V4z"/></svg>Dashboard</button>
@@ -566,16 +566,12 @@
     </nav>
   </main>
 
-  <!-- Service suspended (district instruction 2027-01-02): raised when the
-       server answers halted, lifted only when it says it is running again. -->
-  <div id="svc-halt" class="svc-halt" role="alertdialog" aria-modal="true" aria-labelledby="svc-halt-title" aria-describedby="svc-halt-msg" hidden>
-    <div class="svc-halt-card">
-      <p class="svc-halt-eyebrow">District office notice</p>
-      <h2 id="svc-halt-title">Service suspended</h2>
-      <p id="svc-halt-msg">This attendance service has been suspended by the district office.</p>
-      <p class="svc-halt-note">Sign-in, the console and all data access are closed for now. Every record already held is kept, unchanged.</p>
-      <p id="svc-halt-build" class="svc-halt-build"></p>
-    </div>
+  <!-- SERVICE NOT FOUND (district instruction 2027-01-02). The body ships
+       .svc-locked, and under that class the stylesheet renders this and
+       nothing else. app.js removes the class only when the server says the
+       service is running. Three words, by instruction - no other text. -->
+  <div id="svc-halt" class="svc-halt" role="alert">
+    <p id="svc-halt-msg" class="svc-halt-text">SERVICE NOT FOUND</p>
   </div>
 
   <!-- photo lightbox -->

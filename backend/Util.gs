@@ -17,7 +17,7 @@
  *   JITTER_MAX_SEC   client sync jitter ceiling, default 90
  *   USER_SEQ         id counter for console-added users (import seeds it)
  *   SERVICE_STATE    LIVE | HALTED; unset follows SERVICE_HALTED_DEFAULT below
- *   SERVICE_HALT_MSG optional sentence shown to users while halted
+ *   SERVICE_HALT_MSG optional text for the refusal reply (the apps show a fixed screen)
  */
 
 const TZ = 'Asia/Kolkata';
@@ -31,9 +31,13 @@ const CACHE = CacheService.getScriptCache();
  * While halted, doGet/doPost refuse every action except `ping` (Main.gs), and
  * every time-driven job returns at once: summaryTick, nightlyJob, reaperJob,
  * monthPrep, backupNow, sendDailyAttendanceEmail, featureDaily. Nothing is
- * deleted and nothing is rewritten - users, sessions, attendance rows, photos
- * and the installed triggers are all left exactly as they were - so coming
- * back is one switch, and no worker has to sign in again.
+ * deleted - users, attendance rows, photos and the installed triggers are
+ * left exactly as they were - so coming back is one switch.
+ *
+ * Sessions are the exception: the halt signs everybody out (second
+ * instruction, same day). The apps drop their own sign-in when they hear
+ * `halted`, and serviceHalt() / serviceResume() in Maintenance.gs revoke
+ * every session on the server, so after a resume each user signs in again.
  *
  * The default lives in the source because a halt must not depend on somebody
  * reaching the editor: deploying this build IS the halt. The script property
@@ -41,11 +45,11 @@ const CACHE = CacheService.getScriptCache();
  *   LIVE     run normally   (serviceResume() in Maintenance.gs sets this)
  *   HALTED   halted         (serviceHalt())
  *   unset    follow SERVICE_HALTED_DEFAULT
- * SERVICE_HALT_MSG, if set, replaces the sentence the clients show.
+ * The apps show three words and nothing else - SERVICE NOT FOUND - from their
+ * own markup. SERVICE_HALT_MSG, if set, replaces only the `msg` of the reply.
  */
 const SERVICE_HALTED_DEFAULT = true;
-const SERVICE_HALT_TEXT = 'This attendance service has been suspended by the district office. ' +
-  'Attendance cannot be marked in this app for now.';
+const SERVICE_HALT_TEXT = 'SERVICE NOT FOUND';
 
 function serviceHalted_() {
   let v = '';

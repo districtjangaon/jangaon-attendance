@@ -888,16 +888,31 @@ function finishRelease() {
 
 // ---- service halt / resume (owner-run, from the editor) ----
 // The switch itself is serviceHalted_() in Util.gs. These two set the script
-// property that overrides the default compiled into the build, and leave a
-// line in the Audit sheet saying what it was flipped from.
+// property that overrides the default compiled into the build, sign every
+// user out, and leave lines in the Audit sheet saying what was done.
 function serviceHalt() { return setServiceState_('HALTED'); }
 function serviceResume() { return setServiceState_('LIVE'); }
 
 function setServiceState_(state) {
   const had = PROPS.getProperty('SERVICE_STATE') ||
     ('(unset: default ' + (SERVICE_HALTED_DEFAULT ? 'HALTED' : 'LIVE') + ')');
+  // The halt signs every user out (district instruction 2027-01-02). Sessions
+  // are revoked when the service is halted from here, and again on the way
+  // back from any halt - which is what covers a halt that came from the build
+  // default, where nothing ran at the time. They are revoked BEFORE the state
+  // flips, so no old session is honoured for even one request after a resume.
+  // Resuming a service that was not halted signs nobody out.
+  let out = -1;
+  if (state === 'HALTED' || serviceHalted_()) {
+    const lock = LockService.getScriptLock();
+    lock.waitLock(30000); // no lock, no switch: the error says so - run it again
+    try { out = revokeAllSessions_(); } finally { lock.releaseLock(); }
+    audit_('MAINTENANCE', 'SESSIONS_REVOKED_ALL', 'service', '', out);
+  }
   PROPS.setProperty('SERVICE_STATE', state);
   audit_('MAINTENANCE', 'SERVICE_STATE', 'service', had, state);
-  Logger.log('SERVICE_STATE: ' + had + ' -> ' + state);
-  return had + ' -> ' + state;
+  const said = had + ' -> ' + state +
+    (out < 0 ? '; nobody signed out' : '; sessions signed out: ' + out);
+  Logger.log('SERVICE_STATE: ' + said);
+  return said;
 }

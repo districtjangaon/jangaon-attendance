@@ -11,7 +11,7 @@
 // The shell is served cache-first and the browser only re-installs this worker
 // when its BYTES change, so a build that leaves this name alone never reaches
 // a phone that already has the old one. tools/test-build.js enforces the match.
-const CACHE = 'attendance-v6.4-20270102-1722';
+const CACHE = 'attendance-v6.5-20270102-2245';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
   './js/config.js', './js/db.js', './js/api.js', './js/geo.js',
@@ -91,9 +91,10 @@ async function reminderCheck() {
 
   const db = await idbOpen();
   const store = (name, mode) => db.transaction(name, mode || 'readonly').objectStore(name);
-  // District halt: the app has recorded that the service is suspended.
-  // A reminder to mark in an app that cannot take a mark is worse than silence.
-  if (await idbReq(store('kv').get('svcHalted'))) return;
+  // District halt: reminders only while the app has recorded that the service
+  // is running (kv svcLive, written by app.js on the server's word). Nobody
+  // is to be reminded to mark in an app that answers SERVICE NOT FOUND.
+  if (!(await idbReq(store('kv').get('svcLive')))) return;
   const accounts = (await idbReq(store('kv').get('accounts'))) || {};
   const uids = Object.keys(accounts);
   if (!uids.length) return;
